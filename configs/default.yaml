@@ -1,0 +1,13 @@
+seed: 42
+paths:
+  raw_csv: data/raw/data.csv
+  csv_sep: ";"
+  split_indices: data/processed/split_indices.json
+split:
+  test_size: 0.2
+columns:
+  numeric_inputs: [Age, "Patients number per hour", NRS_pain, SBP, DBP, HR, RR, BT, Saturation]
+  leakage: [KTAS_RN, "Diagnosis in ED", Disposition, Error_group, mistriage, "KTAS duration_min"]
+  excluded_v1: [Chief_complain, Group]
+  target_expert: KTAS_expert
+  target_stay: "Length of stay_min"
