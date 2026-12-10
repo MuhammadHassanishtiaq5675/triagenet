@@ -49,11 +49,11 @@ def load_raw(csv_path, sep):
     if df.shape != (1267, 24):
         raise ValueError(f"Unexpected shape {df.shape}, expected (1267, 24)")
     return df
-
 def clean_structural(df, cfg):
-    """Junk text -> NaN, rule CL-01 (impossible stay -> NaN), drop forbidden columns."""
+    """Junk text -> NaN, rules CL-01 and CL-03, drop forbidden columns."""
     df = df.copy()
     cols = cfg["columns"]
+    rules = cfg["cleaning"]
     for c in cols["numeric_inputs"] + [cols["target_stay"]]:
         converted = pd.to_numeric(df[c], errors="coerce")
         newly_nan = int((df[c].notna() & converted.isna()).sum())
@@ -61,13 +61,19 @@ def clean_structural(df, cfg):
         df[c] = converted
 
     # CL-01: a stay above the limit is impossible (about 485 days). The row stays
-    # (triage labels are still valid); only the stay value becomes NaN and is
-    # ignored later by the stay loss and the stay metrics.
+    # (triage labels are still valid); only the stay value becomes NaN.
     stay = cols["target_stay"]
-    limit = cfg["cleaning"]["stay_max_valid_min"]
-    too_long = df[stay] > limit
-    logger.info("%s: %d values above %d set to NaN (CL-01)", stay, int(too_long.sum()), limit)
+    too_long = df[stay] > rules["stay_max_valid_min"]
+    logger.info("%s: %d values above %d set to NaN (CL-01)",
+                stay, int(too_long.sum()), rules["stay_max_valid_min"])
     df.loc[too_long, stay] = float("nan")
+
+    # CL-03: oxygen saturation below the limit is physiologically implausible
+    # (a likely typing error). Only the value becomes NaN; the row stays.
+    too_low = df["Saturation"] < rules["saturation_min_valid"]
+    logger.info("Saturation: %d values below %d set to NaN (CL-03)",
+                int(too_low.sum()), rules["saturation_min_valid"])
+    df.loc[too_low, "Saturation"] = float("nan")
 
     df = df.drop(columns=cols["leakage"] + cols["excluded_v1"])
     return df
