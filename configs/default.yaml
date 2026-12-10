@@ -11,3 +11,5 @@ columns:
   excluded_v1: [Chief_complain, Group]
   target_expert: KTAS_expert
   target_stay: "Length of stay_min"
+cleaning:
+   stay_max_valid_min: 100000

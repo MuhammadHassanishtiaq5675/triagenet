@@ -51,7 +51,7 @@ def load_raw(csv_path, sep):
     return df
 
 def clean_structural(df, cfg):
-    """Junk text -> NaN in numeric columns; drop leakage and v1-excluded columns."""
+    """Junk text -> NaN, rule CL-01 (impossible stay -> NaN), drop forbidden columns."""
     df = df.copy()
     cols = cfg["columns"]
     for c in cols["numeric_inputs"] + [cols["target_stay"]]:
@@ -59,9 +59,18 @@ def clean_structural(df, cfg):
         newly_nan = int((df[c].notna() & converted.isna()).sum())
         logger.info("%s: %d junk values turned into NaN", c, newly_nan)
         df[c] = converted
+
+    # CL-01: a stay above the limit is impossible (about 485 days). The row stays
+    # (triage labels are still valid); only the stay value becomes NaN and is
+    # ignored later by the stay loss and the stay metrics.
+    stay = cols["target_stay"]
+    limit = cfg["cleaning"]["stay_max_valid_min"]
+    too_long = df[stay] > limit
+    logger.info("%s: %d values above %d set to NaN (CL-01)", stay, int(too_long.sum()), limit)
+    df.loc[too_long, stay] = float("nan")
+
     df = df.drop(columns=cols["leakage"] + cols["excluded_v1"])
     return df
-
 
 def add_targets(df, cfg):
     """Add triage_level (0/1/2) from KTAS_expert. Stay stays raw for now."""
