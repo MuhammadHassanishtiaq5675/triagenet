@@ -14,3 +14,15 @@ columns:
 cleaning:
   stay_max_valid_min: 100000
   saturation_min_valid: 50
+nn_default:
+  lr: 0.001
+  weight_decay: 0.0001
+  hidden_dim: 64
+  n_layers: 2
+  dropout: 0.2
+  batch_size: 32
+  lambda_stay: 1.0
+  class_weight_power: 0.5
+  max_epochs: 200
+  patience: 20
+  huber_delta: 1.0
