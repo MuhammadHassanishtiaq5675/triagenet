@@ -1,0 +1,120 @@
+{
+  "input_columns": [
+    "Sex",
+    "Age",
+    "Patients number per hour",
+    "Arrival mode",
+    "Injury",
+    "Mental",
+    "Pain",
+    "NRS_pain",
+    "SBP",
+    "DBP",
+    "HR",
+    "RR",
+    "BT",
+    "Saturation"
+  ],
+  "optional_fields": [
+    "NRS_pain",
+    "Saturation"
+  ],
+  "categorical_levels": {
+    "Sex": [
+      1,
+      2
+    ],
+    "Injury": [
+      1,
+      2
+    ],
+    "Arrival mode": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "Mental": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "Pain": [
+      0,
+      1
+    ]
+  },
+  "arrival_merge": "codes 6 and 7 are mapped to 5 (Other)",
+  "saturation_min_valid": 50,
+  "numeric_ranges_seen_in_training": {
+    "Age": {
+      "min": 16.0,
+      "max": 95.0
+    },
+    "Patients number per hour": {
+      "min": 1.0,
+      "max": 17.0
+    },
+    "NRS_pain": {
+      "min": 1.0,
+      "max": 10.0
+    },
+    "SBP": {
+      "min": 50.0,
+      "max": 275.0
+    },
+    "DBP": {
+      "min": 33.0,
+      "max": 154.0
+    },
+    "HR": {
+      "min": 32.0,
+      "max": 148.0
+    },
+    "RR": {
+      "min": 14.0,
+      "max": 30.0
+    },
+    "BT": {
+      "min": 35.0,
+      "max": 41.0
+    },
+    "Saturation": {
+      "min": 68.0,
+      "max": 100.0
+    }
+  },
+  "feature_names": [
+    "num__Age",
+    "num__Patients number per hour",
+    "num__NRS_pain",
+    "num__SBP",
+    "num__DBP",
+    "num__HR",
+    "num__RR",
+    "num__BT",
+    "num__Saturation",
+    "miss__missingindicator_NRS_pain",
+    "miss__missingindicator_Saturation",
+    "bin__Sex_2",
+    "bin__Injury_2",
+    "arrival__Arrival mode_1",
+    "arrival__Arrival mode_2",
+    "arrival__Arrival mode_3",
+    "arrival__Arrival mode_4",
+    "arrival__Arrival mode_5",
+    "pass__Mental",
+    "pass__Pain"
+  ],
+  "n_features": 20,
+  "stay": {
+    "mean_log1p": 5.816854897465904,
+    "std_log1p": 1.7357579214263328,
+    "n_valid_stays": 998,
+    "max_valid_min": 100000
+  },
+  "n_train_rows": 1013,
+  "seed": 42
+}
