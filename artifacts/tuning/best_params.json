@@ -1,0 +1,17 @@
+{
+  "lr": 0.007568292060167619,
+  "weight_decay": 0.003795853142670641,
+  "hidden_dim": 64,
+  "n_layers": 1,
+  "dropout": 0.16266516538163217,
+  "batch_size": 64,
+  "lambda_stay": 0.2585095893183495,
+  "class_weight_power": 0.28093450968738076,
+  "epochs": 8,
+  "cv_macro_f1": 0.6374847399243332,
+  "cv_macro_f1_std": 0.052211487577326,
+  "study_name": "triagenet_mtl",
+  "trial_number": 5,
+  "seed": 42,
+  "mlflow_trial_run_id": "5413f8b74d234ae2b22cf0b60fd05072"
+}
