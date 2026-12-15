@@ -12,3 +12,4 @@ Thumbs.db
 # M3: local MLflow store (P3-6, decision again in M6)
 mlflow.db
 mlartifacts/
+mlruns/
