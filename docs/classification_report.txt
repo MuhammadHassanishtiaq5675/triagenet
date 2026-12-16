@@ -1,0 +1,12 @@
+FINAL TEST EVALUATION (single use)
+MLflow run ID: 3dd0ed0efec045f081f66fc8fcad3bc0
+
+              precision    recall  f1-score   support
+
+      Normal      0.716     0.636     0.673       107
+      Urgent      0.579     0.633     0.605        98
+    Critical      0.558     0.592     0.574        49
+
+    accuracy                          0.626       254
+   macro avg      0.618     0.620     0.617       254
+weighted avg      0.633     0.626     0.628       254

@@ -1,0 +1,7 @@
+{
+  "n_features": 20,
+  "hidden_dim": 64,
+  "n_layers": 1,
+  "dropout": 0.16266516538163217,
+  "n_classes": 3
+}
