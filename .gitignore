@@ -13,3 +13,6 @@ Thumbs.db
 mlflow.db
 mlartifacts/
 mlruns/
+*.db-journal
+*.db-wal
+*.db-shm
