@@ -16,3 +16,5 @@ mlruns/
 *.db-journal
 *.db-wal
 *.db-shm
+
+node_modules/
