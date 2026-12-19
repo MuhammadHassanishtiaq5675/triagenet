@@ -58,8 +58,8 @@ def test_app_output_equals_training_code_output():
     model = load_model_for_inference(ARTIFACTS_DIR)
     exp_p, exp_z = train_predict(model, transform(pre, to_dataframe(rows)))
     got_p, got_z = _run_model(load_bundle(), rows)
-    np.testing.assert_allclose(got_p, np.asarray(exp_p), atol=1e-6)
-    np.testing.assert_allclose(got_z, np.asarray(exp_z), atol=1e-6)
+    np.testing.assert_allclose(got_p, np.asarray(exp_p), atol=1e-5)   # onnx vs torch: < 1e-5 (spec P8-3)
+    np.testing.assert_allclose(got_z, np.asarray(exp_z), atol=1e-5)
 
 
 def test_missing_spo2_and_no_pain_are_handled():
@@ -102,10 +102,30 @@ def test_app_imports_no_mlflow_optuna_or_export_module():
     assert r.returncode == 0, r.stdout + r.stderr
 
 
-def test_model_is_loaded_safely_from_our_own_files():
+def test_torch_loader_is_safe_and_backend_is_known():
     source = (ROOT / "src" / "inference.py").read_text(encoding="utf-8")
     assert "weights_only=True" in source
-    assert not load_bundle().model.training          # eval mode
+    assert load_bundle().backend in ("onnx", "torch")
+
+
+@pytest.mark.skipif(not (ARTIFACTS_DIR / "model.onnx").exists(), reason="model.onnx not exported yet")
+def test_app_runs_without_torch_when_onnx_is_used():
+    code = (
+        "import sys, os\n"
+        "class _Block:\n"
+        "    def find_spec(self, name, path=None, target=None):\n"
+        "        if name == 'torch' or name.startswith('torch.'):\n"
+        "            raise ImportError('torch is blocked in this test')\n"
+        "sys.meta_path.insert(0, _Block())\n"
+        "os.environ['TRIAGENET_BACKEND'] = 'onnx'\n"
+        "from src.inference import predict\n"
+        "g = {'Sex':2,'Age':55,'Patients number per hour':8,'Arrival mode':3,'Injury':1,'Mental':1,"
+        "'Pain':1,'NRS_pain':5,'SBP':130,'DBP':80,'HR':90,'RR':18,'BT':36.8,'Saturation':97}\n"
+        "out = predict(g)\n"
+        "assert 'torch' not in sys.modules\n"
+        "print(out['triage_label'])")
+    r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
 
 
 def test_app_info_numbers_come_from_model_info_json():

@@ -1,42 +1,49 @@
-"""Prediction function of the TriageNet web app (module M8a, spec P8-2).
+"""Prediction function of the TriageNet web app (module M8a, spec P8-2, Route A of P8-3).
 
 predict(patient_dict) -> dict with triage level, probabilities and estimated ED stay.
 
 Beginner view
 -------------
-1. The 5 exported files in artifacts/ are loaded ONCE (cached).
+1. The exported files in artifacts/ are loaded ONCE (cached).
 2. The patient is validated (src/validation.py).
 3. The SAME saved preprocessor as in training turns the patient into 20 numbers.
-4. The PyTorch model gives 3 class scores + 1 stay score.
+4. The model gives 3 class scores + 1 stay score.
 5. softmax -> probabilities; the stay score -> minutes (expm1, never negative).
+
+Two model back-ends (same numbers)
+----------------------------------
+* "onnx"  : artifacts/model.onnx + onnxruntime. Small. Used on Vercel (PyTorch is too
+            big for a Vercel function: measured 519 MB for torch alone on Windows).
+* "torch" : artifacts/model.pt + PyTorch. Used for training-side tests.
+Default = "auto": onnx if model.onnx exists and onnxruntime is installed, else torch.
+Force one with the environment variable TRIAGENET_BACKEND=onnx|torch.
+model.onnx is converted from model.pt by src/export_onnx.py and a test proves that
+both give the same numbers (difference < 1e-5).
 
 Viva view
 ---------
-* Same preprocessing code and same saved object as training (master 7.3):
-  src/preprocess.py + artifacts/preprocessor.joblib.
-* No MLflow, no CSV, no Optuna is imported here (master 11.4 / 13.5). That is why
-  we do NOT import src/export_artifacts.py (it needs mlflow); the small loader
-  below does the same as load_model_for_inference() (weights_only=True, CPU, eval).
+* Same preprocessing code and same saved object as training (master 7.3).
+* No MLflow, no CSV, no Optuna is imported here (master 11.4 / 13.5). torch is imported
+  only inside the torch loader, so the ONNX route works on a machine without PyTorch.
 * joblib files are pickle-based: we only load OUR OWN files from artifacts/.
 * Values far outside the training range are NOT blocked (user decision): they get a
-  soft warning. If the numbers are so absurd that the model cannot compute a finite
-  answer, PredictionError is raised (the API turns it into a friendly message).
-* This module stores nothing and logs no patient values. Saving to the database
-  is a separate step (M8b, src/storage.py).
+  soft warning. If the numbers are so absurd that no finite answer exists,
+  PredictionError is raised (the API turns it into a friendly message).
+* This module stores nothing and logs no patient values.
 """
 from __future__ import annotations
 
 import json
 import logging
+import os
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from typing import Callable
 
 import joblib
 import numpy as np
-import torch
 
-from src.model import MultiTaskNet
 from src.preprocess import StayTransform, to_dataframe, transform
 from src.validation import CATEGORY_LEVELS, validate_patient
 
@@ -67,34 +74,89 @@ class PredictionError(RuntimeError):
 @dataclass
 class Bundle:
     """Everything the app needs, loaded once."""
-    model: MultiTaskNet
+    run: Callable          # float32 [N, 20] -> (logits [N, 3], stay_z [N])
+    backend: str           # "onnx" or "torch"
     pre: object
     stay_tf: StayTransform
     schema: dict
     info: dict
 
 
-@lru_cache(maxsize=2)
-def _load_bundle(directory: str) -> Bundle:
-    d = Path(directory)
+def _resolve_backend(d: Path, requested) -> str:
+    requested = (requested or os.environ.get("TRIAGENET_BACKEND") or "auto").lower()
+    if requested in ("onnx", "torch"):
+        return requested
+    if (d / "model.onnx").is_file():
+        try:
+            import onnxruntime  # noqa: F401
+        except ImportError:
+            return "torch"
+        return "onnx"
+    return "torch"
+
+
+def _load_onnx(d: Path) -> Callable:
+    import onnxruntime as ort
+    opts = ort.SessionOptions()
+    opts.intra_op_num_threads = 1
+    opts.inter_op_num_threads = 1
+    sess = ort.InferenceSession(str(d / "model.onnx"), sess_options=opts,
+                                providers=["CPUExecutionProvider"])
+    name = sess.get_inputs()[0].name
+    fixed_batch = isinstance(sess.get_inputs()[0].shape[0], int)   # exporter without dynamic batch
+
+    def run(x):
+        if fixed_batch:
+            outs = [sess.run(None, {name: x[i:i + 1]}) for i in range(len(x))]
+            return (np.concatenate([o[0] for o in outs]),
+                    np.concatenate([np.asarray(o[1]).reshape(-1) for o in outs]))
+        logits, stay_z = sess.run(None, {name: x})
+        return np.asarray(logits), np.asarray(stay_z).reshape(-1)
+    return run
+
+
+def _load_torch(d: Path) -> Callable:
+    import torch
+    from src.model import MultiTaskNet
     torch.set_num_threads(1)
     config = json.loads((d / "model_config.json").read_text(encoding="utf-8"))
     model = MultiTaskNet(**config)
     state = torch.load(d / "model.pt", map_location="cpu", weights_only=True)
     model.load_state_dict(state)
     model.eval()
+
+    def run(x):
+        with torch.no_grad():
+            logits, stay_z = model(torch.from_numpy(x))
+        return logits.numpy(), stay_z.numpy().reshape(-1)
+    return run
+
+
+@lru_cache(maxsize=4)
+def _load_bundle(directory: str, backend: str) -> Bundle:
+    d = Path(directory)
+    run = _load_onnx(d) if backend == "onnx" else _load_torch(d)
     pre = joblib.load(d / "preprocessor.joblib")
     schema = json.loads((d / "feature_schema.json").read_text(encoding="utf-8"))
     info = json.loads((d / "model_info.json").read_text(encoding="utf-8"))
     s = schema["stay"]
     stay_tf = StayTransform(mean=s["mean_log1p"], std=s["std_log1p"], n_valid=s["n_valid_stays"])
-    logger.info("model bundle loaded")
-    return Bundle(model, pre, stay_tf, schema, info)
+    logger.info("model bundle loaded (%s)", backend)
+    return Bundle(run, backend, pre, stay_tf, schema, info)
 
 
-def load_bundle(directory=None) -> Bundle:
+def load_bundle(directory=None, backend=None) -> Bundle:
     """Load (or reuse) the bundle. directory=None -> the repo's artifacts/ folder."""
-    return _load_bundle(str(Path(directory) if directory else ARTIFACTS_DIR))
+    d = Path(directory) if directory else ARTIFACTS_DIR
+    return _load_bundle(str(d), _resolve_backend(d, backend))
+
+
+def _softmax(logits: np.ndarray) -> np.ndarray:
+    with np.errstate(all="ignore"):
+        z = logits.astype(np.float64)
+        z = z - z.max(axis=1, keepdims=True)
+        e = np.exp(z)
+        return e / e.sum(axis=1, keepdims=True)
 
 
 def _run_model(bundle: Bundle, rows: list):
@@ -104,10 +166,8 @@ def _run_model(bundle: Bundle, rows: list):
     """
     clean = [{k: (np.nan if v is None else v) for k, v in r.items()} for r in rows]
     x = transform(bundle.pre, to_dataframe(clean))
-    with torch.no_grad():
-        logits, stay_z = bundle.model(torch.from_numpy(x))
-        probs = torch.softmax(logits, dim=1)
-    return probs.numpy(), stay_z.numpy()
+    logits, stay_z = bundle.run(x)
+    return _softmax(np.asarray(logits)), np.asarray(stay_z, dtype=np.float64)
 
 
 def predict(patient: dict, directory=None) -> dict:
@@ -120,7 +180,7 @@ def predict(patient: dict, directory=None) -> dict:
         probs, stay_z = _run_model(bundle, [res.cleaned])
         p = probs[0]
         minutes = float(bundle.stay_tf.inverse(stay_z[0]))
-    except (ValueError, TypeError, OverflowError, FloatingPointError) as exc:
+    except Exception as exc:
         # only the exception TYPE is logged, never the patient values
         logger.error("model could not compute: %s", type(exc).__name__)
         raise PredictionError("The model could not compute a result for these values.") from None
@@ -159,5 +219,6 @@ def get_app_info(directory=None) -> dict:
         "training_ranges": b.schema["numeric_ranges_seen_in_training"],
         "categories": {k: {str(c): label for c, label in v.items()}
                        for k, v in CATEGORY_LEVELS.items()},
+        "inference_backend": b.backend,
         "disclaimer": DISCLAIMER,
     }
