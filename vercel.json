@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": null,
+  "outputDirectory": "public",
+  "functions": {
+    "api/**/*.py": {
+      "excludeFiles": "{data/**,docs/**,tests/**,notebooks/**,web/**,public/**,mlartifacts/**,*.db,artifacts/model.pt,artifacts/tuning/**}"
+    }
+  }
+}
