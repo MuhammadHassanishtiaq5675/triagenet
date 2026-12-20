@@ -110,6 +110,7 @@ def test_torch_loader_is_safe_and_backend_is_known():
 
 @pytest.mark.skipif(not (ARTIFACTS_DIR / "model.onnx").exists(), reason="model.onnx not exported yet")
 def test_app_runs_without_torch_when_onnx_is_used():
+    pytest.importorskip("onnxruntime")
     code = (
         "import sys, os\n"
         "class _Block:\n"
