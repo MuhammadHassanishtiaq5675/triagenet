@@ -18,3 +18,4 @@ mlruns/
 *.db-shm
 
 node_modules/
+.vercel
